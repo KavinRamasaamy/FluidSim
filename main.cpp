@@ -4,22 +4,23 @@
 #include <cmath>
 
 constexpr float gravityVal = 9.8f;
+constexpr float pi = 3.14159f;
 constexpr float radius = 5.0f;
 constexpr int ball_num = 1000;
 constexpr float mass = 1.0f;
 constexpr float massMult = 1.0f/mass;
-constexpr float viscosityCoeff = 0.1f;
+constexpr float viscosityCoeff = 0.3f;
 constexpr float smoothingRadius = radius * 4;
 constexpr float smoothingRadiusSquared = smoothingRadius * smoothingRadius;
 
-const float spikyVal = static_cast<float>(-30 / (std::pow(smoothingRadius, 5) * sf::priv::pi));
-const float poly6Val = static_cast<float>(4 / (std::pow(smoothingRadius, 8) * sf::priv::pi));
-const float viscosityLaplacianVal = 20.0f / (sf::priv::pi * std::pow(smoothingRadius, 5));
+const float spikyVal = static_cast<float>(-30 / (std::pow(smoothingRadius, 5) * pi));
+const float poly6Val = static_cast<float>(4 / (std::pow(smoothingRadius, 8) * pi));
+const float viscosityLaplacianVal = 20.0f / (pi * std::pow(smoothingRadius, 5));
 
 constexpr float intersectionLimitSquared = radius * radius * 4;
 
 constexpr float stiffness = 2000.0f;
-constexpr float restDensity = 1.0f;
+constexpr float restDensity = 0.002f;
 
 float deltaTime = 1.0f / 144.0f;
 float frameTimer = 0.0f;
@@ -35,10 +36,6 @@ const int cellRows = static_cast<int>(std::ceil(window_size_f.y / cellSize));
 float cellHeight = window_size_f.y/static_cast<float>(cellRows);
 float cellWidth = window_size_f.x/static_cast<float>(cellColumns);
 int cellsWithinSmoothingRange = 2;
-
-bool is_paused;
-bool mousePressed = false;
-auto mouseLocation = sf::Vector2i(0, 0);
 
 sf::VertexArray va(sf::PrimitiveType::Triangles, ball_num * 6);
 sf::Texture circleTexture(R"(C:\Users\hp\CLionProjects\FluidSim\circle.png)");
@@ -162,11 +159,9 @@ void processEvents(sf::Window& window) {
             }
             if (event->getIf<sf::Event::KeyPressed>()->code == sf::Keyboard::Key::Space)
             {
-                is_paused = !is_paused;
+                //todo
             }
         }
-        mousePressed = sf::Mouse::isButtonPressed(sf::Mouse::Button::Left);
-        mouseLocation = sf::Mouse::getPosition(window);
     }
 }
 
@@ -250,81 +245,6 @@ void densityCalc(Ball* ball1, Ball* ball2) {
     ball1->density += poly6Kernel(dist);
     ball2->density += poly6Kernel(dist);
 }
-void densityCalculation(const std::vector<std::vector<Ball*>>* grid) {
-    for (int cellIdx = 0; cellIdx < grid->size(); cellIdx++) {
-        auto& cell = (*grid)[cellIdx];
-        if (cell.empty()) continue;
-        for (int i = 0; i < cell.size(); i++) {
-            Ball* ball1 = cell[i];
-            for (int j = i+1; j < cell.size(); j++) {
-                Ball* ball2 = cell[j];
-                densityCalc(ball1, ball2);
-            }
-        }
-
-        if (cellIdx + 1 < grid->size()) {
-            auto& neighbor = (*grid)[cellIdx+1];
-
-            if (!neighbor.empty()) {
-                for (const auto ball1 : cell) {
-                    for (const auto ball2 : neighbor) {
-                        const sf::Vector2f delta = ball1->pos - ball2->pos;
-                        if (delta.x * delta.x + delta.y * delta.y > smoothingRadiusSquared || delta.x * delta.x + delta.y * delta.y == 0.0f) {
-                            continue; //todo solve 0 chance
-                        }
-
-                        const float dist = std::sqrt(delta.x * delta.x + delta.y * delta.y);
-
-                        ball1->density += poly6Kernel(dist);
-                        ball2->density += poly6Kernel(dist);
-                    }
-                }
-            }
-
-            if (cellIdx + cellColumns < grid->size()) {
-
-                auto& neighbor = (*grid)[cellIdx+cellColumns];
-
-                if (!neighbor.empty()) {
-                    for (const auto ball1 : cell) {
-                        for (const auto ball2 : neighbor) {
-                            const sf::Vector2f delta = ball1->pos - ball2->pos;
-                            if (delta.x * delta.x + delta.y * delta.y > smoothingRadiusSquared || delta.x * delta.x + delta.y * delta.y == 0.0f) {
-                                continue; //todo
-                            }
-
-                            const float dist = std::sqrt(delta.x * delta.x + delta.y * delta.y);
-
-                            ball1->density += poly6Kernel(dist);
-                            ball2->density += poly6Kernel(dist);
-                        }
-                    }
-                }
-
-                if (cellIdx + cellColumns + 1 < grid->size()) {
-
-                    auto& neighbor = (*grid)[cellIdx+1+cellColumns];
-
-                    if (!neighbor.empty()) {
-                        for (const auto ball1 : cell) {
-                            for (const auto ball2 : neighbor) {
-                                const sf::Vector2f delta = ball1->pos - ball2->pos;
-                                if (delta.x * delta.x + delta.y * delta.y > smoothingRadiusSquared || delta.x * delta.x + delta.y * delta.y == 0.0f) {
-                                    continue;
-                                }
-
-                                const float dist = std::sqrt(delta.x * delta.x + delta.y * delta.y);
-
-                                ball1->density += poly6Kernel(dist);
-                                ball2->density += poly6Kernel(dist);
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
 void densityCalculationLoop(const std::vector<std::vector<Ball*>>* grid) {
     for (int cellIdx = 0; cellIdx < grid->size(); cellIdx++) {
         auto& cell = (*grid)[cellIdx];
@@ -351,7 +271,6 @@ void densityCalculationLoop(const std::vector<std::vector<Ball*>>* grid) {
         }
     }
 }
-
 void pressureCalculation(std::vector<Ball>* balls) {
     for (auto& ball : *balls){
         ball.pressure = stiffness * std::max(0.0f, ball.density - restDensity);
@@ -439,20 +358,14 @@ int main(){
     while (window.isOpen()){
 
         processEvents(window);
-        if (is_paused) {
-            clock.restart();
-            continue;
-        }
+
         reset(&balls);
 
         //group them
         ballBatching(gridP, &balls);
 
-        // Repulsion force
-        //batchedRepulsion(gridP);
-
         //Density
-        densityCalculation(gridP);
+        densityCalculationLoop(gridP);
 
         //Pressure
         pressureCalculation(&balls);
@@ -463,10 +376,6 @@ int main(){
         //Force
         forceCalculationLoop(gridP);
 
-        // if(mousePressed) {
-        //     mousePull(&balls);
-        // }
-
         //Collision
         boundsCheck(&balls);
 
@@ -474,7 +383,7 @@ int main(){
 
         for (auto& ball : balls) {
             ball.velocity += ball.forces * massMult * deltaTime;
-            ball.velocity = ball.velocity * 0.994f;
+            ball.velocity *= 0.999f;
             ball.pos += ball.velocity;
         }
 
