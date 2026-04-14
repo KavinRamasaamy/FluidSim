@@ -87,12 +87,10 @@ void boundsCheck(std::vector<Ball>* balls) {
 
 
 void ballBatching(std::vector<std::vector<Ball*>>* grid, std::vector<Ball>* balls) {
-
     // Clear grid
     for (auto& cell : *grid) {
         cell.clear();
     }
-
     // Assign balls
     for (auto& ball : *balls) {
         const int colIdx = static_cast<int>(ball.pos.x / cellWidth);
@@ -105,84 +103,14 @@ void ballBatching(std::vector<std::vector<Ball*>>* grid, std::vector<Ball>* ball
         }
     }
 }
+
 void reset(std::vector<Ball>* balls) {
     for (auto& ball : *balls) {
         ball.density = 0.0f;
         ball.forces = {0.0f, 0.0f}; // Reset forces too!
     }
 }
-void batchedCollision(const std::vector<std::vector<Ball*>>* grid) {
 
-    for (auto& cell : *grid) {
-        for (auto* ball : cell) {
-            ball->color = sf::Color::White;
-        }
-    }
-    for (int cellIdx = 0; cellIdx < grid->size(); cellIdx++) {
-        auto& cell = (*grid)[cellIdx];
-        if (cell.empty()) continue;
-        for (int i = 0; i < cell.size(); i++) {
-            Ball* ball1 = cell[i];
-            for (int j = i+1; j < cell.size(); j++) {
-                Ball* ball2 = cell[j];
-                sf::Vector2f delta = ball1->pos - ball2->pos;
-                if ((delta.x * delta.x + delta.y * delta.y) < intersectionLimitSquared) {
-                    ball1->color = sf::Color::Red;
-                    ball2->color = sf::Color::Red;
-                }
-            }
-        }
-        if (cellIdx + 1 < grid->size()) {
-            auto& neighbor = (*grid)[cellIdx+1];
-
-            if (!neighbor.empty()) {
-                for (const auto ball1 : cell) {
-                    for (const auto ball2 : neighbor) {
-                        sf::Vector2f delta = ball1->pos - ball2->pos;
-                        if ((delta.x * delta.x + delta.y * delta.y) < intersectionLimitSquared) {
-                            ball1->color = sf::Color::Red;
-                            ball2->color = sf::Color::Red;
-                        }
-                    }
-                }
-            }
-
-            if (cellIdx + cellColumns < grid->size()) {
-
-                auto& neighbor = (*grid)[cellIdx + cellColumns];
-
-                if (!neighbor.empty()) {
-                    for (const auto ball1 : cell) {
-                        for (const auto ball2 : neighbor) {
-                            sf::Vector2f delta = ball1->pos - ball2->pos;
-                            if ((delta.x * delta.x + delta.y * delta.y) < intersectionLimitSquared) {
-                                ball1->color = sf::Color::Red;
-                                ball2->color = sf::Color::Red;
-                            }
-                        }
-                    }
-                }
-
-                if (cellIdx + cellColumns + 1 < grid->size()) {
-
-                    auto& neighbor = (*grid)[cellIdx + cellColumns + 1];
-
-                    if (!neighbor.empty()) {
-                        for (const auto ball1 : cell) {
-                            for (const auto ball2 : neighbor) {
-                                sf::Vector2f delta = ball1->pos - ball2->pos;
-                                if ((delta.x * delta.x + delta.y * delta.y) < intersectionLimitSquared) {
-                                    ball1->color = sf::Color::Red;
-                                    ball2->color = sf::Color::Red;
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
 void collisionCalc(Ball* ball1, Ball* ball2) {
     sf::Vector2f delta = ball1->pos - ball2->pos;
     if ((delta.x * delta.x + delta.y * delta.y) < intersectionLimitSquared) {
@@ -221,7 +149,6 @@ void batchedCollisionLoop(const std::vector<std::vector<Ball*>>* grid) {
         }
     }
 }
-
 void processEvents(sf::Window& window) {
     while (const std::optional event = window.pollEvent())
     {
@@ -240,12 +167,10 @@ void processEvents(sf::Window& window) {
         }
         mousePressed = sf::Mouse::isButtonPressed(sf::Mouse::Button::Left);
         mouseLocation = sf::Mouse::getPosition(window);
-
     }
 }
 
 void addBall(const sf::Vector2f pos, const sf::Color color, int index) {
-
     index *= 6;
     float left   = pos.x - radius;
     float right  = pos.x + radius;
@@ -314,7 +239,17 @@ float calculateViscosityLaplacian(float r) {
     if (r >= smoothingRadius) return 0.0f;
     return viscosityLaplacianVal * (smoothingRadius - r);
 }
+void densityCalc(Ball* ball1, Ball* ball2) {
+    const sf::Vector2f delta = ball1->pos - ball2->pos;
+    if (delta.x * delta.x + delta.y * delta.y > smoothingRadiusSquared || delta.x * delta.x + delta.y * delta.y == 0.0f) { //todo add zero dist logic
+        return;
+    }
 
+    const float dist = std::sqrt(delta.x * delta.x + delta.y * delta.y);
+
+    ball1->density += poly6Kernel(dist);
+    ball2->density += poly6Kernel(dist);
+}
 void densityCalculation(const std::vector<std::vector<Ball*>>* grid) {
     for (int cellIdx = 0; cellIdx < grid->size(); cellIdx++) {
         auto& cell = (*grid)[cellIdx];
@@ -323,17 +258,10 @@ void densityCalculation(const std::vector<std::vector<Ball*>>* grid) {
             Ball* ball1 = cell[i];
             for (int j = i+1; j < cell.size(); j++) {
                 Ball* ball2 = cell[j];
-                const sf::Vector2f delta = ball1->pos - ball2->pos;
-                if (delta.x * delta.x + delta.y * delta.y > smoothingRadiusSquared || delta.x * delta.x + delta.y * delta.y == 0.0f) { //todo add zero dist logic
-                    continue;
-                }
-
-                const float dist = std::sqrt(delta.x * delta.x + delta.y * delta.y);
-
-                ball1->density += poly6Kernel(dist);
-                ball2->density += poly6Kernel(dist);
+                densityCalc(ball1, ball2);
             }
         }
+
         if (cellIdx + 1 < grid->size()) {
             auto& neighbor = (*grid)[cellIdx+1];
 
@@ -397,14 +325,7 @@ void densityCalculation(const std::vector<std::vector<Ball*>>* grid) {
         }
     }
 }
-
-void pressureCalculation(std::vector<Ball>* balls) {
-    for (auto& ball : *balls){
-        ball.pressure = stiffness * std::max(0.0f, ball.density - restDensity);
-    }
-}
-
-void forceCalculation(const std::vector<std::vector<Ball*>>* grid) {
+void densityCalculationLoop(const std::vector<std::vector<Ball*>>* grid) {
     for (int cellIdx = 0; cellIdx < grid->size(); cellIdx++) {
         auto& cell = (*grid)[cellIdx];
         if (cell.empty()) continue;
@@ -412,136 +333,17 @@ void forceCalculation(const std::vector<std::vector<Ball*>>* grid) {
             Ball* ball1 = cell[i];
             for (int j = i+1; j < cell.size(); j++) {
                 Ball* ball2 = cell[j];
-                const sf::Vector2f delta = ball1->pos - ball2->pos;
-                if (delta.x * delta.x + delta.y * delta.y > smoothingRadiusSquared || delta.x * delta.x + delta.y * delta.y == 0.0f) {
-                    continue;
-                }
-
-                const float dist = std::sqrt(delta.x * delta.x + delta.y * delta.y);
-
-                float sharedPressure = (ball1->pressure + ball2->pressure) / 2.0f;
-                sf::Vector2f gradW = calculateGradSpiky(delta, dist);
-
-                float den1 = std::max(ball1->density, restDensity); // Use restDensity as a minimum
-                float den2 = std::max(ball2->density, restDensity);
-                sf::Vector2f presForce = -1.0f * (sharedPressure / (den1 * den2)) * gradW;
-
-                // --- 2. Viscosity Force ---
-                // Formula: mu * m * (Vj - Vi) / rhoj * laplacianW
-                sf::Vector2f relVel = ball2->velocity - ball1->velocity;
-                float laplaceW = calculateViscosityLaplacian(dist);
-                sf::Vector2f viscForce = viscosityCoeff * (relVel / den2) * laplaceW;
-
-                // Sum and apply (Acceleration = Force / Mass. Assuming Mass = 1 for now)
-                sf::Vector2f totalForce = presForce + viscForce;
-
-                ball1->forces += totalForce;
-                ball2->forces -= totalForce;
+                densityCalc(ball1, ball2);
             }
         }
-        if (cellIdx + 1 < grid->size()) {
-            auto& neighbor = (*grid)[cellIdx+1];
-
-            if (!neighbor.empty()) {
-                for (auto ball1 : cell) {
-                    for (const auto ball2 : neighbor) {
-                        const sf::Vector2f delta = ball1->pos - ball2->pos;
-                        if (delta.x * delta.x + delta.y * delta.y > smoothingRadiusSquared || delta.x * delta.x + delta.y * delta.y == 0.0f) {
-                            continue;
-                        }
-
-                        const float dist = std::sqrt(delta.x * delta.x + delta.y * delta.y);
-
-                        float sharedPressure = (ball1->pressure + ball2->pressure) / 2.0f;
-                        sf::Vector2f gradW = calculateGradSpiky(delta, dist);
-
-                        float den1 = std::max(ball1->density, restDensity);
-                        float den2 = std::max(ball2->density, restDensity);
-                        sf::Vector2f presForce = -1.0f * (sharedPressure / (den1 * den2)) * gradW;
-
-                        // --- 2. Viscosity Force ---
-                        // Formula: mu * m * (Vj - Vi) / rhoj * laplacianW
-                        sf::Vector2f relVel = ball2->velocity - ball1->velocity;
-                        float laplaceW = calculateViscosityLaplacian(dist);
-                        sf::Vector2f viscForce = viscosityCoeff * (relVel / den2) * laplaceW;
-
-                        // Sum and apply (Acceleration = Force / Mass. Assuming Mass = 1 for now)
-                        sf::Vector2f totalForce = presForce + viscForce;
-
-                        ball1->forces += totalForce;
-                        ball2->forces -= totalForce;
-                    }
-                }
-            }
-
-            if (cellIdx + cellColumns < grid->size()) {
-
-                auto& neighbor = (*grid)[cellIdx + cellColumns];
-
+        std::vector<int> indexes{cellIdx + 1, cellIdx + cellColumns - 1, cellIdx + cellColumns, cellIdx + cellColumns + 1};
+        for (int index : indexes) {
+            if (index < grid->size()) {
+                auto& neighbor = (*grid)[index];
                 if (!neighbor.empty()) {
                     for (const auto ball1 : cell) {
                         for (const auto ball2 : neighbor) {
-                            const sf::Vector2f delta = ball1->pos - ball2->pos;
-                            if (delta.x * delta.x + delta.y * delta.y > smoothingRadiusSquared || delta.x * delta.x + delta.y * delta.y == 0.0f) {
-                                continue;
-                            }
-
-                            const float dist = std::sqrt(delta.x * delta.x + delta.y * delta.y);
-                            float sharedPressure = (ball1->pressure + ball2->pressure) / 2.0f;
-                            sf::Vector2f gradW = calculateGradSpiky(delta, dist);
-
-                            float den1 = std::max(ball1->density, restDensity);
-                            float den2 = std::max(ball2->density, restDensity);
-                            sf::Vector2f presForce = -1.0f * (sharedPressure / (den1 * den2)) * gradW;
-
-                            // --- 2. Viscosity Force ---
-                            // Formula: mu * m * (Vj - Vi) / rhoj * laplacianW
-                            sf::Vector2f relVel = ball2->velocity - ball1->velocity;
-                            float laplaceW = calculateViscosityLaplacian(dist);
-                            sf::Vector2f viscForce = viscosityCoeff * (relVel / den2) * laplaceW;
-
-                            // Sum and apply (Acceleration = Force / Mass. Assuming Mass = 1 for now)
-                            sf::Vector2f totalForce = presForce + viscForce;
-
-                            ball1->forces += totalForce;
-                            ball2->forces -= totalForce;
-                        }
-                    }
-                }
-
-                if (cellIdx + cellColumns + 1 < grid->size()) {
-
-                    auto& neighbor = (*grid)[cellIdx + cellColumns + 1];
-
-                    if (!neighbor.empty()) {
-                        for (const auto ball1 : cell) {
-                            for (const auto ball2 : neighbor) {
-                                const sf::Vector2f delta = ball1->pos - ball2->pos;
-                                if (delta.x * delta.x + delta.y * delta.y > smoothingRadiusSquared || delta.x * delta.x + delta.y * delta.y == 0.0f) {
-                                    continue;
-                                }
-
-                                const float dist = std::sqrt(delta.x * delta.x + delta.y * delta.y);
-
-                                float sharedPressure = (ball1->pressure + ball2->pressure) / 2.0f;
-                                sf::Vector2f gradW = calculateGradSpiky(delta, dist);
-
-                                float den1 = std::max(ball1->density, restDensity);
-                                float den2 = std::max(ball2->density, restDensity);
-                                sf::Vector2f presForce = -1.0f * (sharedPressure / (den1 * den2)) * gradW;
-
-                                // --- 2. Viscosity Force ---
-                                // Formula: mu * m * (Vj - Vi) / rhoj * laplacianW
-                                sf::Vector2f relVel = ball2->velocity - ball1->velocity;
-                                float laplaceW = calculateViscosityLaplacian(dist);
-                                sf::Vector2f viscForce = viscosityCoeff * (relVel / den2) * laplaceW;
-
-                                // Sum and apply (Acceleration = Force / Mass. Assuming Mass = 1 for now)
-                                sf::Vector2f totalForce = presForce + viscForce;
-
-                                ball1->forces += totalForce;
-                                ball2->forces -= totalForce;
-                            }
+                            densityCalc(ball1, ball2);
                         }
                     }
                 }
@@ -549,16 +351,11 @@ void forceCalculation(const std::vector<std::vector<Ball*>>* grid) {
         }
     }
 }
-void densityCalc(Ball* ball1, Ball* ball2) {
-    const sf::Vector2f delta = ball1->pos - ball2->pos;
-    if (delta.x * delta.x + delta.y * delta.y > smoothingRadiusSquared || delta.x * delta.x + delta.y * delta.y == 0.0f) { //todo add zero dist logic
-        return;
+
+void pressureCalculation(std::vector<Ball>* balls) {
+    for (auto& ball : *balls){
+        ball.pressure = stiffness * std::max(0.0f, ball.density - restDensity);
     }
-
-    const float dist = std::sqrt(delta.x * delta.x + delta.y * delta.y);
-
-    ball1->density += poly6Kernel(dist);
-    ball2->density += poly6Kernel(dist);
 }
 void forceCalc(Ball* ball1, Ball* ball2) {
     const sf::Vector2f delta = ball1->pos - ball2->pos;
@@ -587,8 +384,32 @@ void forceCalc(Ball* ball1, Ball* ball2) {
     ball1->forces += totalForce;
     ball2->forces -= totalForce;
 }
-
-
+void forceCalculationLoop(const std::vector<std::vector<Ball*>>* grid) {
+    for (int cellIdx = 0; cellIdx < grid->size(); cellIdx++) {
+        auto& cell = (*grid)[cellIdx];
+        if (cell.empty()) continue;
+        for (int i = 0; i < cell.size(); i++) {
+            Ball* ball1 = cell[i];
+            for (int j = i+1; j < cell.size(); j++) {
+                Ball* ball2 = cell[j];
+                forceCalc(ball1, ball2);
+            }
+        }
+        std::vector<int> indexes{cellIdx + 1, cellIdx + cellColumns - 1, cellIdx + cellColumns, cellIdx + cellColumns + 1};
+        for (int index : indexes) {
+            if (index < grid->size()) {
+                auto& neighbor = (*grid)[index];
+                if (!neighbor.empty()) {
+                    for (const auto ball1 : cell) {
+                        for (const auto ball2 : neighbor) {
+                            forceCalc(ball1, ball2);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
 int main(){
     auto window = sf::RenderWindow(sf::VideoMode({window_size.x, window_size.y}), "CMake SFML Project");
     std::vector<Ball> balls;
@@ -640,7 +461,7 @@ int main(){
         gravity(&balls);
 
         //Force
-        forceCalculation(gridP);
+        forceCalculationLoop(gridP);
 
         // if(mousePressed) {
         //     mousePull(&balls);
@@ -649,7 +470,7 @@ int main(){
         //Collision
         boundsCheck(&balls);
 
-        batchedCollision(gridP);
+        batchedCollisionLoop(gridP);
 
         for (auto& ball : balls) {
             ball.velocity += ball.forces * massMult * deltaTime;
