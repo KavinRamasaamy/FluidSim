@@ -9,7 +9,7 @@ constexpr float radius = 5.0f;
 constexpr int ball_num = 1000;
 constexpr float mass = 1.0f;
 constexpr float massMult = 1.0f/mass;
-constexpr float viscosityCoeff = 0.3f;
+constexpr float viscosityCoef = 0.3f;
 constexpr float smoothingRadius = radius * 10;
 constexpr float smoothingRadiusSquared = smoothingRadius * smoothingRadius;
 
