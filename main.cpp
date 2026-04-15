@@ -352,8 +352,8 @@ void mousePull(std::vector<Ball>* balls) {
             mousePos.y - ball.pos.y
         };
 
-        if (delta.x * delta.x + delta.y * delta.y > smoothingRadiusSquared*100 || delta.x * delta.x + delta.y * delta.y == 0.0f) {
-            return;
+        if (delta.x * delta.x + delta.y * delta.y > smoothingRadiusSquared*10 || delta.x * delta.x + delta.y * delta.y == 0.0f) {
+            continue;
         }
 
         float dist = std::sqrt(delta.x * delta.x + delta.y * delta.y);
