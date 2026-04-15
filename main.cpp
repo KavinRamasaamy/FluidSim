@@ -41,6 +41,7 @@ sf::VertexArray va(sf::PrimitiveType::Triangles, ball_num * 6);
 sf::Texture circleTexture(R"(C:\Users\hp\CLionProjects\FluidSim\circle.png)");
 
 sf::Vector2i mousePos;
+bool mousePressed = false;
 
 struct Ball {
     sf::Vector2f pos;
@@ -157,6 +158,10 @@ void processEvents(sf::Window& window) {
             {
                 //todo
             }
+        }
+        mousePressed = sf::Mouse::isButtonPressed(sf::Mouse::Button::Left);
+        if (mousePressed) {
+            mousePos = sf::Mouse::getPosition(window);
         }
     }
 }
@@ -340,34 +345,18 @@ void reset(std::vector<Ball>* balls) {
 }
 
 void mousePull(std::vector<Ball>* balls) {
-    // const int colIdx = static_cast<int>(mousePos.x / cellWidth);
-    // const int rowIdx = static_cast<int>(mousePos.y / cellHeight);
-    //
-    // if (colIdx >= 0 && colIdx < cellColumns && rowIdx >= 0 && rowIdx < cellRows) {
-    //     const int index = rowIdx * cellColumns + colIdx;//todo implement spatial partioning
-    //     for (auto& ball : *balls) {
-    //         sf::Vector2f delta = {
-    //             mousePos.x - ball.pos.x,
-    //             mousePos.y - ball.pos.y
-    //         };
-    //
-    //         float dist = std::sqrt(delta.x * delta.x + delta.y * delta.y);
-    //         if (dist > smoothingRadius* 10|| dist == 0.0f) continue;
-    //
-    //         sf::Vector2f dir = delta / dist;
-    //
-    //         ball.forces += dir * 100.0f ;
-    //     }
-    // }
-
     for (auto& ball : *balls) {
+
         sf::Vector2f delta = {
             mousePos.x - ball.pos.x,
             mousePos.y - ball.pos.y
         };
 
+        if (delta.x * delta.x + delta.y * delta.y > smoothingRadiusSquared*100 || delta.x * delta.x + delta.y * delta.y == 0.0f) {
+            return;
+        }
+
         float dist = std::sqrt(delta.x * delta.x + delta.y * delta.y);
-        if (dist > smoothingRadius* 100|| dist == 0.0f) continue;
 
         sf::Vector2f dir = delta / dist;
 
@@ -411,6 +400,10 @@ int main(){
 
         //Density
         densityCalculationLoop(gridP);
+
+        if (mousePressed) {
+            mousePull(&balls);
+        }
 
         //Pressure
         pressureCalculation(&balls);
