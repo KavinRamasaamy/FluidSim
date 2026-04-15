@@ -40,6 +40,8 @@ int cellsWithinSmoothingRange = 2;
 sf::VertexArray va(sf::PrimitiveType::Triangles, ball_num * 6);
 sf::Texture circleTexture(R"(C:\Users\hp\CLionProjects\FluidSim\circle.png)");
 
+sf::Vector2i mousePos;
+
 struct Ball {
     sf::Vector2f pos;
     sf::Vector2f velocity;
@@ -337,14 +339,39 @@ void reset(std::vector<Ball>* balls) {
     }
 }
 
-void mousePull() {
-    const int colIdx = static_cast<int>(ball.pos.x / cellWidth);
-    const int rowIdx = static_cast<int>(ball.pos.y / cellHeight);
+void mousePull(std::vector<Ball>* balls) {
+    // const int colIdx = static_cast<int>(mousePos.x / cellWidth);
+    // const int rowIdx = static_cast<int>(mousePos.y / cellHeight);
+    //
+    // if (colIdx >= 0 && colIdx < cellColumns && rowIdx >= 0 && rowIdx < cellRows) {
+    //     const int index = rowIdx * cellColumns + colIdx;//todo implement spatial partioning
+    //     for (auto& ball : *balls) {
+    //         sf::Vector2f delta = {
+    //             mousePos.x - ball.pos.x,
+    //             mousePos.y - ball.pos.y
+    //         };
+    //
+    //         float dist = std::sqrt(delta.x * delta.x + delta.y * delta.y);
+    //         if (dist > smoothingRadius* 10|| dist == 0.0f) continue;
+    //
+    //         sf::Vector2f dir = delta / dist;
+    //
+    //         ball.forces += dir * 100.0f ;
+    //     }
+    // }
 
-    if (colIdx >= 0 && colIdx < cellColumns && rowIdx >= 0 && rowIdx < cellRows) {
+    for (auto& ball : *balls) {
+        sf::Vector2f delta = {
+            mousePos.x - ball.pos.x,
+            mousePos.y - ball.pos.y
+        };
 
-        const int index = rowIdx * cellColumns + colIdx;
+        float dist = std::sqrt(delta.x * delta.x + delta.y * delta.y);
+        if (dist > smoothingRadius* 100|| dist == 0.0f) continue;
 
+        sf::Vector2f dir = delta / dist;
+
+        ball.forces += dir * 1000.0f ;
     }
 }
 int main(){
