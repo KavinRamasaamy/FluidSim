@@ -3,14 +3,14 @@
 #include <SFML/Graphics.hpp>
 #include <cmath>
 
-constexpr float gravityVal = 9.8f;
+constexpr float gravityVal = 100.0f;
 constexpr float pi = 3.14159f;
 constexpr float radius = 5.0f;
 constexpr int ball_num = 1000;
 constexpr float mass = 1.0f;
 constexpr float massMult = 1.0f/mass;
 constexpr float viscosityCoeff = 0.3f;
-constexpr float smoothingRadius = radius * 4;
+constexpr float smoothingRadius = radius * 10;
 constexpr float smoothingRadiusSquared = smoothingRadius * smoothingRadius;
 
 const float spikyVal = static_cast<float>(-30 / (std::pow(smoothingRadius, 5) * pi));
@@ -19,8 +19,8 @@ const float viscosityLaplacianVal = 20.0f / (pi * std::pow(smoothingRadius, 5));
 
 constexpr float intersectionLimitSquared = radius * radius * 4;
 
-constexpr float stiffness = 2000.0f;
-constexpr float restDensity = 0.002f;
+constexpr float stiffness = 40000.0f;
+constexpr float restDensity = 0.001f;
 
 float deltaTime = 1.0f / 144.0f;
 float frameTimer = 0.0f;
@@ -82,7 +82,6 @@ void boundsCheck(std::vector<Ball>* balls) {
     }
 }
 
-
 void ballBatching(std::vector<std::vector<Ball*>>* grid, std::vector<Ball>* balls) {
     // Clear grid
     for (auto& cell : *grid) {
@@ -101,13 +100,6 @@ void ballBatching(std::vector<std::vector<Ball*>>* grid, std::vector<Ball>* ball
     }
 }
 
-void reset(std::vector<Ball>* balls) {
-    for (auto& ball : *balls) {
-        ball.density = 0.0f;
-        ball.forces = {0.0f, 0.0f}; // Reset forces too!
-    }
-}
-
 void collisionCalc(Ball* ball1, Ball* ball2) {
     sf::Vector2f delta = ball1->pos - ball2->pos;
     if ((delta.x * delta.x + delta.y * delta.y) < intersectionLimitSquared) {
@@ -115,6 +107,7 @@ void collisionCalc(Ball* ball1, Ball* ball2) {
         ball2->color = sf::Color::Red;
     }
 }
+
 void batchedCollisionLoop(const std::vector<std::vector<Ball*>>* grid) {
     for (auto& cell : *grid) {
         for (auto* ball : cell) {
@@ -146,6 +139,7 @@ void batchedCollisionLoop(const std::vector<std::vector<Ball*>>* grid) {
         }
     }
 }
+
 void processEvents(sf::Window& window) {
     while (const std::optional event = window.pollEvent())
     {
@@ -215,11 +209,11 @@ void addBall(const sf::Vector2f pos, const sf::Color color, int index) {
     va[index].texCoords = {u1, v2};
 }
 
-
 float spikyKernel(const float dist) { //pressure
     const float val = smoothingRadius - dist;
     return spikyVal*val*val;
 }
+
 float poly6Kernel(const float dist) { //density
     const float val = smoothingRadiusSquared-dist*dist;
     return poly6Val*val*val*val;
@@ -234,6 +228,7 @@ float calculateViscosityLaplacian(float r) {
     if (r >= smoothingRadius) return 0.0f;
     return viscosityLaplacianVal * (smoothingRadius - r);
 }
+
 void densityCalc(Ball* ball1, Ball* ball2) {
     const sf::Vector2f delta = ball1->pos - ball2->pos;
     if (delta.x * delta.x + delta.y * delta.y > smoothingRadiusSquared || delta.x * delta.x + delta.y * delta.y == 0.0f) { //todo add zero dist logic
@@ -245,6 +240,7 @@ void densityCalc(Ball* ball1, Ball* ball2) {
     ball1->density += poly6Kernel(dist);
     ball2->density += poly6Kernel(dist);
 }
+
 void densityCalculationLoop(const std::vector<std::vector<Ball*>>* grid) {
     for (int cellIdx = 0; cellIdx < grid->size(); cellIdx++) {
         auto& cell = (*grid)[cellIdx];
@@ -271,11 +267,13 @@ void densityCalculationLoop(const std::vector<std::vector<Ball*>>* grid) {
         }
     }
 }
+
 void pressureCalculation(std::vector<Ball>* balls) {
     for (auto& ball : *balls){
         ball.pressure = stiffness * std::max(0.0f, ball.density - restDensity);
     }
 }
+
 void forceCalc(Ball* ball1, Ball* ball2) {
     const sf::Vector2f delta = ball1->pos - ball2->pos;
     if (delta.x * delta.x + delta.y * delta.y > smoothingRadiusSquared || delta.x * delta.x + delta.y * delta.y == 0.0f) {
@@ -303,6 +301,7 @@ void forceCalc(Ball* ball1, Ball* ball2) {
     ball1->forces += totalForce;
     ball2->forces -= totalForce;
 }
+
 void forceCalculationLoop(const std::vector<std::vector<Ball*>>* grid) {
     for (int cellIdx = 0; cellIdx < grid->size(); cellIdx++) {
         auto& cell = (*grid)[cellIdx];
@@ -329,6 +328,15 @@ void forceCalculationLoop(const std::vector<std::vector<Ball*>>* grid) {
         }
     }
 }
+
+void reset(std::vector<Ball>* balls) {
+    const float selfDensity = mass * poly6Kernel(0.0f);
+    for (auto& ball : *balls) {
+        ball.density = selfDensity; // Start with self-density!
+        ball.forces = {0.0f, 0.0f};
+    }
+}
+
 int main(){
     auto window = sf::RenderWindow(sf::VideoMode({window_size.x, window_size.y}), "CMake SFML Project");
     std::vector<Ball> balls;
@@ -383,8 +391,8 @@ int main(){
 
         for (auto& ball : balls) {
             ball.velocity += ball.forces * massMult * deltaTime;
-            ball.velocity *= 0.999f;
-            ball.pos += ball.velocity;
+            ball.velocity *= 0.9999f;
+            ball.pos += ball.velocity * deltaTime;
         }
 
         window.clear();
