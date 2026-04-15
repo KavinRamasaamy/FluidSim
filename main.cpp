@@ -12,12 +12,11 @@ constexpr float massMult = 1.0f/mass;
 constexpr float viscosityCoeff = 0.3f;
 constexpr float smoothingRadius = radius * 10;
 constexpr float smoothingRadiusSquared = smoothingRadius * smoothingRadius;
+constexpr float intersectionLimitSquared = radius * radius * 4;
 
 const float spikyVal = static_cast<float>(-30 / (std::pow(smoothingRadius, 5) * pi));
 const float poly6Val = static_cast<float>(4 / (std::pow(smoothingRadius, 8) * pi));
 const float viscosityLaplacianVal = static_cast<float>(20.0f / (pi * std::pow(smoothingRadius, 5)));
-
-constexpr float intersectionLimitSquared = radius * radius * 4;
 
 constexpr float stiffness = 80000.0f;
 constexpr float restDensity = 0.002f;
@@ -338,6 +337,16 @@ void reset(std::vector<Ball>* balls) {
     }
 }
 
+void mousePull() {
+    const int colIdx = static_cast<int>(ball.pos.x / cellWidth);
+    const int rowIdx = static_cast<int>(ball.pos.y / cellHeight);
+
+    if (colIdx >= 0 && colIdx < cellColumns && rowIdx >= 0 && rowIdx < cellRows) {
+
+        const int index = rowIdx * cellColumns + colIdx;
+
+    }
+}
 int main(){
     auto window = sf::RenderWindow(sf::VideoMode({window_size.x, window_size.y}), "CMake SFML Project");
     std::vector<Ball> balls;
