@@ -15,14 +15,15 @@ constexpr float smoothingRadiusSquared = smoothingRadius * smoothingRadius;
 
 const float spikyVal = static_cast<float>(-30 / (std::pow(smoothingRadius, 5) * pi));
 const float poly6Val = static_cast<float>(4 / (std::pow(smoothingRadius, 8) * pi));
-const float viscosityLaplacianVal = 20.0f / (pi * std::pow(smoothingRadius, 5));
+const float viscosityLaplacianVal = static_cast<float>(20.0f / (pi * std::pow(smoothingRadius, 5)));
 
 constexpr float intersectionLimitSquared = radius * radius * 4;
 
-constexpr float stiffness = 40000.0f;
-constexpr float restDensity = 0.001f;
+constexpr float stiffness = 80000.0f;
+constexpr float restDensity = 0.002f;
 
 float deltaTime = 1.0f / 144.0f;
+float timeStep = 0.0005f;
 float frameTimer = 0.0f;
 int frameCounter = 0;
 
@@ -270,7 +271,7 @@ void densityCalculationLoop(const std::vector<std::vector<Ball*>>* grid) {
 
 void pressureCalculation(std::vector<Ball>* balls) {
     for (auto& ball : *balls){
-        ball.pressure = stiffness * std::max(0.0f, ball.density - restDensity);
+        ball.pressure = stiffness * (ball.density - restDensity);
     }
 }
 
@@ -390,9 +391,9 @@ int main(){
         batchedCollisionLoop(gridP);
 
         for (auto& ball : balls) {
-            ball.velocity += ball.forces * massMult * deltaTime;
+            ball.velocity += ball.forces * massMult * timeStep;
             ball.velocity *= 0.9999f;
-            ball.pos += ball.velocity * deltaTime;
+            ball.pos += ball.velocity * timeStep;
         }
 
         window.clear();
