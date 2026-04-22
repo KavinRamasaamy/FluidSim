@@ -19,7 +19,7 @@ const float poly6Val = static_cast<float>(4 / (std::pow(smoothingRadius, 8) * pi
 const float viscosityLaplacianVal = static_cast<float>(20.0f / (pi * std::pow(smoothingRadius, 5)));
 
 constexpr float stiffness = 80000.0f;
-constexpr float restDensity = 0.002f;
+constexpr float restDensity = 0.001f;
 
 float deltaTime = 1.0f / 144.0f;
 float timeStep = 0.0005f;
