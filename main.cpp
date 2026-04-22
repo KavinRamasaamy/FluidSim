@@ -35,7 +35,6 @@ const int cellRows = static_cast<int>(std::ceil(window_size_f.y / cellSize));
 
 float cellHeight = window_size_f.y/static_cast<float>(cellRows);
 float cellWidth = window_size_f.x/static_cast<float>(cellColumns);
-int cellsWithinSmoothingRange = 2;
 
 sf::VertexArray va(sf::PrimitiveType::Triangles, ball_num * 6);
 sf::Texture circleTexture(R"(C:\Users\hp\CLionProjects\FluidSim\circle.png)");
@@ -50,7 +49,7 @@ struct Ball {
     sf::Color color;
 
     float density = 0.0f;
-    float heatKelvin = 293.0f;
+    float heatKelvin = 273.15f;
     float pressure = 0.0f;
 };
 
@@ -65,22 +64,22 @@ void boundsCheck(std::vector<Ball>* balls) {
         if (ball.pos.y + radius > window_size_f.y) {
             ball.pos.y = window_size_f.y - radius;
             ball.velocity.y = -ball.velocity.y;
-            ball.velocity.y = ball.velocity.y * 0.7f;
+            ball.velocity.y = ball.velocity.y * 0.3f;
         }
         else if (ball.pos.y - radius < 0.0f) {
             ball.pos.y = radius;
             ball.velocity.y = -ball.velocity.y;
-            ball.velocity.y = ball.velocity.y * 0.7f;
+            ball.velocity.y = ball.velocity.y * 0.3f;
         }
         if (ball.pos.x + radius > window_size_f.x) {
             ball.pos.x = window_size_f.x - radius;
             ball.velocity.x = -ball.velocity.x;
-            ball.velocity.x = ball.velocity.x * 0.7f;
+            ball.velocity.x = ball.velocity.x * 0.3f;
         }
         else if (ball.pos.x - radius < 0.0f) {
             ball.pos.x = radius;
             ball.velocity.x = -ball.velocity.x;
-            ball.velocity.x = ball.velocity.x * 0.7f;
+            ball.velocity.x = ball.velocity.x * 0.3f;
         }
     }
 }
@@ -344,23 +343,43 @@ void reset(std::vector<Ball>* balls) {
     }
 }
 
-void mousePull(std::vector<Ball>* balls) {
-    for (auto& ball : *balls) {
+void mousePull(std::vector<std::vector<Ball*>>* grid) {
+    const int colIdx = static_cast<int>(mousePos.x / cellWidth);
+    const int rowIdx = static_cast<int>(mousePos.y / cellHeight);
+    const int pullDist = smoothingRadiusSquared*10;
 
-        sf::Vector2f delta = {
-            mousePos.x - ball.pos.x,
-            mousePos.y - ball.pos.y
-        };
+    if (colIdx >= 0 && colIdx < cellColumns && rowIdx >= 0 && rowIdx < cellRows) {
+        const int index = rowIdx * cellColumns + colIdx;
 
-        if (delta.x * delta.x + delta.y * delta.y > smoothingRadiusSquared*10 || delta.x * delta.x + delta.y * delta.y == 0.0f) {
-            continue;
+        int cellsWithingMouse = pullDist/cellSize + 1;
+
+        for (int i = rowIdx - cellsWithingMouse; i < rowIdx + cellsWithingMouse; i++) {
+            if (i < 0 || i >= cellRows) continue;
+            for (int j = colIdx - cellsWithingMouse; j < colIdx + cellsWithingMouse; j++) {
+                if (j < 0 || j >= cellColumns) continue;
+                if ((*grid)[i * cellColumns + j].empty()) continue;
+                for (auto & k : (*grid)[i * cellColumns + j]) {
+                    float posX = k->pos.x;
+                    float posY = k->pos.y;
+
+                    sf::Vector2f delta = {
+                        mousePos.x - posX,
+                        mousePos.y - posY
+                    };
+
+                    if (delta.x * delta.x + delta.y * delta.y > smoothingRadiusSquared*10 || delta.x * delta.x + delta.y * delta.y == 0.0f) {
+                        continue;
+                    }
+
+                    float dist = std::sqrt(delta.x * delta.x + delta.y * delta.y);
+
+                    sf::Vector2f dir = delta / dist;
+
+                    k->forces += dir * 1000.0f;
+
+                }
+            }
         }
-
-        float dist = std::sqrt(delta.x * delta.x + delta.y * delta.y);
-
-        sf::Vector2f dir = delta / dist;
-
-        ball.forces += dir * 1000.0f ;
     }
 }
 int main(){
@@ -402,7 +421,7 @@ int main(){
         densityCalculationLoop(gridP);
 
         if (mousePressed) {
-            mousePull(&balls);
+            mousePull(gridP);
         }
 
         //Pressure
