@@ -103,9 +103,7 @@ void boundsCheck(std::vector<Ball>* balls) {
 
 void ballBatching(std::vector<Ball>* balls) {
     // Clear grid
-    for (auto index : cellPos) {
-        index = 0xFFFFFFFF;
-    }
+    std::fill(cellPos.begin(), cellPos.end(), 0xFFFFFFFF);
 
     // Assign balls
     for (int i = 0; i < balls->size(); i++) {
@@ -145,17 +143,23 @@ void collisionCalc(Ball* ball1, Ball* ball2) {
 
 void batchedCollisionLoop(std::vector<Ball>* Balls) {
     //the grid pos thing is 2x for the start and 2x + 1 for count
-    for (Ball ball : (*Balls)) {
+    for (Ball& ball : *Balls) {
         ball.color = sf::Color::White;
     }
     for (int cellIdx = 0; cellIdx < cellNum; cellIdx++) {
         if (cellPos[cellIdx*2]==0xFFFFFFFF) continue; //if start Pos empty skip
         for (int i = 0; i < cellPos[cellIdx*2+1]; i++) {
 
-            Ball* ball1 = &(*Balls)[i+cellPos[cellIdx*2]];
+            int spatialIdx = i + cellPos[cellIdx * 2];
+            int actualBallIdx = spatialPairs[spatialIdx].ballIdx; // Get the original index
+            Ball* ball1 = &(*Balls)[actualBallIdx];
 
             for (int j = i+1; j < cellPos[cellIdx*2+1]; j++) {
-                Ball* ball2 = &(*Balls)[j + cellPos[cellIdx*2]];
+
+                spatialIdx = j + cellPos[cellIdx * 2];
+                actualBallIdx = spatialPairs[spatialIdx].ballIdx; // Get the original index
+
+                Ball* ball2 = &(*Balls)[actualBallIdx];
                 collisionCalc(ball1, ball2);
             }
         }
@@ -163,14 +167,20 @@ void batchedCollisionLoop(std::vector<Ball>* Balls) {
         std::vector<int> indexes{cellIdx + 1, cellIdx + cellColumns - 1, cellIdx + cellColumns, cellIdx + cellColumns + 1};
 
         for (int neighborIndex : indexes) {
-            if (neighborIndex < cellNum) continue;
+            if (neighborIndex >= cellNum) continue;
             if (cellPos[neighborIndex*2]==0xFFFFFFFF) continue;
             for (int i = 0; i < cellPos[cellIdx*2+1]; i++) {
 
-                Ball* ball1 = &(*Balls)[i + cellPos[cellIdx*2]];
+                int spatialIdx = i + cellPos[cellIdx * 2];
+                int actualBallIdx = spatialPairs[spatialIdx].ballIdx;
+                Ball* ball1 = &(*Balls)[actualBallIdx];
 
                 for (int j = 0; j < cellPos[neighborIndex*2+1]; j++) {
-                    Ball* ball2 = &(*Balls)[j + cellPos[neighborIndex*2]];
+
+                    spatialIdx = j + cellPos[neighborIndex * 2];
+                    actualBallIdx = spatialPairs[spatialIdx].ballIdx;
+                    Ball* ball2 = &(*Balls)[actualBallIdx];
+
                     collisionCalc(ball1, ball2);
                 }
             }
@@ -288,10 +298,16 @@ void densityCalculationLoop(std::vector<Ball>* Balls) {
         if (cellPos[cellIdx*2]==0xFFFFFFFF) continue; //if start Pos empty skip
         for (int i = 0; i < cellPos[cellIdx*2+1]; i++) {
 
-            Ball* ball1 = &(*Balls)[i+cellPos[cellIdx*2]];
+            int spatialIdx = i + cellPos[cellIdx * 2];
+            int actualBallIdx = spatialPairs[spatialIdx].ballIdx; // Get the original index
+            Ball* ball1 = &(*Balls)[actualBallIdx];
 
             for (int j = i+1; j < cellPos[cellIdx*2+1]; j++) {
-                Ball* ball2 = &(*Balls)[j + cellPos[cellIdx*2]];
+
+                spatialIdx = j + cellPos[cellIdx * 2];
+                actualBallIdx = spatialPairs[spatialIdx].ballIdx; // Get the original index
+
+                Ball* ball2 = &(*Balls)[actualBallIdx];
                 densityCalc(ball1, ball2);
             }
         }
@@ -299,14 +315,20 @@ void densityCalculationLoop(std::vector<Ball>* Balls) {
         std::vector<int> indexes{cellIdx + 1, cellIdx + cellColumns - 1, cellIdx + cellColumns, cellIdx + cellColumns + 1};
 
         for (int neighborIndex : indexes) {
-            if (neighborIndex < cellNum) continue;
+            if (neighborIndex >= cellNum) continue;
             if (cellPos[neighborIndex*2]==0xFFFFFFFF) continue;
             for (int i = 0; i < cellPos[cellIdx*2+1]; i++) {
 
-                Ball* ball1 = &(*Balls)[i + cellPos[cellIdx*2]];
+                int spatialIdx = i + cellPos[cellIdx * 2];
+                int actualBallIdx = spatialPairs[spatialIdx].ballIdx;
+                Ball* ball1 = &(*Balls)[actualBallIdx];
 
                 for (int j = 0; j < cellPos[neighborIndex*2+1]; j++) {
-                    Ball* ball2 = &(*Balls)[j + cellPos[neighborIndex*2]];
+
+                    spatialIdx = j + cellPos[neighborIndex * 2];
+                    actualBallIdx = spatialPairs[spatialIdx].ballIdx;
+                    Ball* ball2 = &(*Balls)[actualBallIdx];
+
                     densityCalc(ball1, ball2);
                 }
             }
@@ -353,10 +375,16 @@ void forceCalculationLoop(std::vector<Ball>* Balls) {
         if (cellPos[cellIdx*2]==0xFFFFFFFF) continue; //if start Pos empty skip
         for (int i = 0; i < cellPos[cellIdx*2+1]; i++) {
 
-            Ball* ball1 = &(*Balls)[i+cellPos[cellIdx*2]];
+            int spatialIdx = i + cellPos[cellIdx * 2];
+            int actualBallIdx = spatialPairs[spatialIdx].ballIdx; // Get the original index
+            Ball* ball1 = &(*Balls)[actualBallIdx];
 
             for (int j = i+1; j < cellPos[cellIdx*2+1]; j++) {
-                Ball* ball2 = &(*Balls)[j + cellPos[cellIdx*2]];
+
+                spatialIdx = j + cellPos[cellIdx * 2];
+                actualBallIdx = spatialPairs[spatialIdx].ballIdx; // Get the original index
+
+                Ball* ball2 = &(*Balls)[actualBallIdx];
                 forceCalc(ball1, ball2);
             }
         }
@@ -364,14 +392,20 @@ void forceCalculationLoop(std::vector<Ball>* Balls) {
         std::vector<int> indexes{cellIdx + 1, cellIdx + cellColumns - 1, cellIdx + cellColumns, cellIdx + cellColumns + 1};
 
         for (int neighborIndex : indexes) {
-            if (neighborIndex < cellNum) continue;
+            if (neighborIndex >= cellNum) continue;
             if (cellPos[neighborIndex*2]==0xFFFFFFFF) continue;
             for (int i = 0; i < cellPos[cellIdx*2+1]; i++) {
 
-                Ball* ball1 = &(*Balls)[i + cellPos[cellIdx*2]];
+                int spatialIdx = i + cellPos[cellIdx * 2];
+                int actualBallIdx = spatialPairs[spatialIdx].ballIdx;
+                Ball* ball1 = &(*Balls)[actualBallIdx];
 
                 for (int j = 0; j < cellPos[neighborIndex*2+1]; j++) {
-                    Ball* ball2 = &(*Balls)[j + cellPos[neighborIndex*2]];
+
+                    spatialIdx = j + cellPos[neighborIndex * 2];
+                    actualBallIdx = spatialPairs[spatialIdx].ballIdx;
+                    Ball* ball2 = &(*Balls)[actualBallIdx];
+
                     forceCalc(ball1, ball2);
                 }
             }
@@ -450,7 +484,8 @@ int main(){
     sf::Clock clock;
     float fps = 0.f;
 
-    std::vector<Ball> balls(ball_num);
+    std::vector<Ball> balls;
+    balls.reserve(ball_num);
 
     for (int i = 0; i < ball_num; ++i) {
         balls.push_back(Ball{{xpos(rng), ypos(rng)},});
