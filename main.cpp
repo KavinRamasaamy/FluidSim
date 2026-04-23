@@ -69,7 +69,6 @@ struct Ball {
     float pressure = 0.0f;
 };
 
-std::vector<Ball> balls(ball_num);
 
 void gravity(std::vector<Ball>* balls ) {
     for (auto& ball : *balls) {
@@ -104,7 +103,6 @@ void boundsCheck(std::vector<Ball>* balls) {
 
 void ballBatching(std::vector<Ball>* balls) {
     // Clear grid
-    spatialPairs.clear();
     for (auto index : cellPos) {
         index = 0xFFFFFFFF;
     }
@@ -127,13 +125,14 @@ void ballBatching(std::vector<Ball>* balls) {
     for (int i = 0; i < ball_num; i++) {
         int cellIdx = spatialPairs[i].cellIdx;
         if (cellPos[2*cellIdx] != 0xFFFFFFFF) {
-            cellPos[2*cellIdx+1] = i;
+            cellPos[2*cellIdx+1] += 1;
         }
         else {
             cellPos[2*cellIdx] = i;
-            cellPos[2*cellIdx+1] = i;
+            cellPos[2*cellIdx+1] = 1;
         }
     }
+    //cellPos 2i = start ball, 2i + 1 = end ball
 }
 
 void collisionCalc(Ball* ball1, Ball* ball2) {
@@ -144,19 +143,19 @@ void collisionCalc(Ball* ball1, Ball* ball2) {
     }
 }
 
-void batchedCollisionLoop(std::vector<Ball>* Balls, std::vector<int>* gridPos) {
+void batchedCollisionLoop(std::vector<Ball>* Balls) {
     //the grid pos thing is 2x for the start and 2x + 1 for count
-    for (auto* ball : Balls) {
-        ball->color = sf::Color::White;
+    for (Ball ball : (*Balls)) {
+        ball.color = sf::Color::White;
     }
     for (int cellIdx = 0; cellIdx < cellNum; cellIdx++) {
-        if ((*gridPos)[cellIdx*2]==-1) continue; //if no start Pos empty
-        for (int i = 0; i < (*gridPos)[cellIdx*2+1]; i++) {
+        if (cellPos[cellIdx*2]==0xFFFFFFFF) continue; //if start Pos empty skip
+        for (int i = 0; i < cellPos[cellIdx*2+1]; i++) {
 
-            Ball* ball1 = &(*Balls)[i+(*gridPos)[cellIdx*2]];
+            Ball* ball1 = &(*Balls)[i+cellPos[cellIdx*2]];
 
-            for (int j = i+1; j < (*gridPos)[cellIdx*2+1]; j++) {
-                Ball* ball2 = &(*Balls)[j + (*gridPos)[cellIdx*2]];
+            for (int j = i+1; j < cellPos[cellIdx*2+1]; j++) {
+                Ball* ball2 = &(*Balls)[j + cellPos[cellIdx*2]];
                 collisionCalc(ball1, ball2);
             }
         }
@@ -164,17 +163,15 @@ void batchedCollisionLoop(std::vector<Ball>* Balls, std::vector<int>* gridPos) {
         std::vector<int> indexes{cellIdx + 1, cellIdx + cellColumns - 1, cellIdx + cellColumns, cellIdx + cellColumns + 1};
 
         for (int neighborIndex : indexes) {
-            if (neighborIndex < cellNum) {
-                if ((*gridPos)[neighborIndex*2]==-1) continue;
+            if (neighborIndex < cellNum) continue;
+            if (cellPos[neighborIndex*2]==0xFFFFFFFF) continue;
+            for (int i = 0; i < cellPos[cellIdx*2+1]; i++) {
 
-                for (int i = 0; i < (*gridPos)[cellIdx*2+1]; i++) {
+                Ball* ball1 = &(*Balls)[i + cellPos[cellIdx*2]];
 
-                    Ball* ball1 = &(*Balls)[i + (*gridPos)[cellIdx*2]];
-
-                    for (int j = 0; j < (*gridPos)[neighborIndex*2+1]; j++) {
-                        Ball* ball2 = &(*Balls)[j + (*gridPos)[cellIdx*2]];
-                        collisionCalc(ball1, ball2);
-                    }
+                for (int j = 0; j < cellPos[neighborIndex*2+1]; j++) {
+                    Ball* ball2 = &(*Balls)[j + cellPos[neighborIndex*2]];
+                    collisionCalc(ball1, ball2);
                 }
             }
         }
@@ -286,27 +283,31 @@ void densityCalc(Ball* ball1, Ball* ball2) {
     ball2->density += poly6Kernel(dist);
 }
 
-void densityCalculationLoop() {
-    for (int cellIdx = 0; cellIdx < grid->size(); cellIdx++) {
-        auto& cell = (*grid)[cellIdx];
-        if (cell.empty()) continue;
-        for (int i = 0; i < cell.size(); i++) {
-            Ball* ball1 = cell[i];
-            for (int j = i+1; j < cell.size(); j++) {
-                Ball* ball2 = cell[j];
+void densityCalculationLoop(std::vector<Ball>* Balls) {
+    for (int cellIdx = 0; cellIdx < cellNum; cellIdx++) {
+        if (cellPos[cellIdx*2]==0xFFFFFFFF) continue; //if start Pos empty skip
+        for (int i = 0; i < cellPos[cellIdx*2+1]; i++) {
+
+            Ball* ball1 = &(*Balls)[i+cellPos[cellIdx*2]];
+
+            for (int j = i+1; j < cellPos[cellIdx*2+1]; j++) {
+                Ball* ball2 = &(*Balls)[j + cellPos[cellIdx*2]];
                 densityCalc(ball1, ball2);
             }
         }
+
         std::vector<int> indexes{cellIdx + 1, cellIdx + cellColumns - 1, cellIdx + cellColumns, cellIdx + cellColumns + 1};
-        for (int index : indexes) {
-            if (index < grid->size()) {
-                auto& neighbor = (*grid)[index];
-                if (!neighbor.empty()) {
-                    for (const auto ball1 : cell) {
-                        for (const auto ball2 : neighbor) {
-                            densityCalc(ball1, ball2);
-                        }
-                    }
+
+        for (int neighborIndex : indexes) {
+            if (neighborIndex < cellNum) continue;
+            if (cellPos[neighborIndex*2]==0xFFFFFFFF) continue;
+            for (int i = 0; i < cellPos[cellIdx*2+1]; i++) {
+
+                Ball* ball1 = &(*Balls)[i + cellPos[cellIdx*2]];
+
+                for (int j = 0; j < cellPos[neighborIndex*2+1]; j++) {
+                    Ball* ball2 = &(*Balls)[j + cellPos[neighborIndex*2]];
+                    densityCalc(ball1, ball2);
                 }
             }
         }
@@ -347,27 +348,31 @@ void forceCalc(Ball* ball1, Ball* ball2) {
     ball2->forces -= totalForce;
 }
 
-void forceCalculationLoop(const std::vector<std::vector<Ball*>>* grid) {
-    for (int cellIdx = 0; cellIdx < grid->size(); cellIdx++) {
-        auto& cell = (*grid)[cellIdx];
-        if (cell.empty()) continue;
-        for (int i = 0; i < cell.size(); i++) {
-            Ball* ball1 = cell[i];
-            for (int j = i+1; j < cell.size(); j++) {
-                Ball* ball2 = cell[j];
+void forceCalculationLoop(std::vector<Ball>* Balls) {
+    for (int cellIdx = 0; cellIdx < cellNum; cellIdx++) {
+        if (cellPos[cellIdx*2]==0xFFFFFFFF) continue; //if start Pos empty skip
+        for (int i = 0; i < cellPos[cellIdx*2+1]; i++) {
+
+            Ball* ball1 = &(*Balls)[i+cellPos[cellIdx*2]];
+
+            for (int j = i+1; j < cellPos[cellIdx*2+1]; j++) {
+                Ball* ball2 = &(*Balls)[j + cellPos[cellIdx*2]];
                 forceCalc(ball1, ball2);
             }
         }
+
         std::vector<int> indexes{cellIdx + 1, cellIdx + cellColumns - 1, cellIdx + cellColumns, cellIdx + cellColumns + 1};
-        for (int index : indexes) {
-            if (index < grid->size()) {
-                auto& neighbor = (*grid)[index];
-                if (!neighbor.empty()) {
-                    for (const auto ball1 : cell) {
-                        for (const auto ball2 : neighbor) {
-                            forceCalc(ball1, ball2);
-                        }
-                    }
+
+        for (int neighborIndex : indexes) {
+            if (neighborIndex < cellNum) continue;
+            if (cellPos[neighborIndex*2]==0xFFFFFFFF) continue;
+            for (int i = 0; i < cellPos[cellIdx*2+1]; i++) {
+
+                Ball* ball1 = &(*Balls)[i + cellPos[cellIdx*2]];
+
+                for (int j = 0; j < cellPos[neighborIndex*2+1]; j++) {
+                    Ball* ball2 = &(*Balls)[j + cellPos[neighborIndex*2]];
+                    forceCalc(ball1, ball2);
                 }
             }
         }
@@ -382,45 +387,49 @@ void reset(std::vector<Ball>* balls) {
     }
 }
 
-void mousePull(std::vector<std::vector<Ball*>>* grid) {
-    const int colIdx = static_cast<int>(mousePos.x / cellWidth);
-    const int rowIdx = static_cast<int>(mousePos.y / cellHeight);
-    const int pullDist = smoothingRadiusSquared*10;
+//todo use cell pos
 
-    if (colIdx >= 0 && colIdx < cellColumns && rowIdx >= 0 && rowIdx < cellRows) {
-        const int index = rowIdx * cellColumns + colIdx;
-
-        int cellsWithingMouse = pullDist/cellSize + 1;
-
-        for (int i = rowIdx - cellsWithingMouse; i < rowIdx + cellsWithingMouse; i++) {
-            if (i < 0 || i >= cellRows) continue;
-            for (int j = colIdx - cellsWithingMouse; j < colIdx + cellsWithingMouse; j++) {
-                if (j < 0 || j >= cellColumns) continue;
-                if ((*grid)[i * cellColumns + j].empty()) continue;
-                for (auto & k : (*grid)[i * cellColumns + j]) {
-                    float posX = k->pos.x;
-                    float posY = k->pos.y;
-
-                    sf::Vector2f delta = {
-                        mousePos.x - posX,
-                        mousePos.y - posY
-                    };
-
-                    if (delta.x * delta.x + delta.y * delta.y > smoothingRadiusSquared*10 || delta.x * delta.x + delta.y * delta.y == 0.0f) {
-                        continue;
-                    }
-
-                    float dist = std::sqrt(delta.x * delta.x + delta.y * delta.y);
-
-                    sf::Vector2f dir = delta / dist;
-
-                    k->forces += dir * 1000.0f;
-
-                }
-            }
-        }
-    }
-}
+// void mousePull() {
+//     const int colIdx = static_cast<int>(mousePos.x / cellWidth);
+//     const int rowIdx = static_cast<int>(mousePos.y / cellHeight);
+//
+//     if (colIdx >= 0 && colIdx < cellColumns && rowIdx >= 0 && rowIdx < cellRows) return;
+//
+//     const int pullDist = smoothingRadiusSquared*10;
+//
+//     int cellsWithingMouse = pullDist/cellSize + 1;
+//
+//     for (int i = rowIdx - cellsWithingMouse; i < rowIdx + cellsWithingMouse; i++) {
+//         if (i < 0 || i >= cellRows) continue;
+//
+//         for (int j = colIdx - cellsWithingMouse; j < colIdx + cellsWithingMouse; j++) {
+//             if (j < 0 || j >= cellColumns) continue;
+//             if ((*grid)[i * cellColumns + j].empty()) continue; //use cellPos
+//
+//             for (auto & k : (*grid)[i * cellColumns + j]) {
+//                 float posX = k->pos.x;
+//                 float posY = k->pos.y;
+//
+//                 sf::Vector2f delta = {
+//                     mousePos.x - posX,
+//                     mousePos.y - posY
+//                 };
+//
+//                 if (delta.x * delta.x + delta.y * delta.y > smoothingRadiusSquared*10 || delta.x * delta.x + delta.y * delta.y == 0.0f) {
+//                     continue;
+//                 }
+//
+//                 float dist = std::sqrt(delta.x * delta.x + delta.y * delta.y);
+//
+//                 sf::Vector2f dir = delta / dist;
+//
+//                 k->forces += dir * 1000.0f;
+//
+//             }
+//         }
+//     }
+//
+// }
 int main(){
     auto window = sf::RenderWindow(sf::VideoMode({window_size.x, window_size.y}), "CMake SFML Project");
 
@@ -441,6 +450,8 @@ int main(){
     sf::Clock clock;
     float fps = 0.f;
 
+    std::vector<Ball> balls(ball_num);
+
     for (int i = 0; i < ball_num; ++i) {
         balls.push_back(Ball{{xpos(rng), ypos(rng)},});
     }
@@ -452,14 +463,14 @@ int main(){
         reset(&balls);
 
         //group them
-        ballBatching(gridPosP, &balls);
+        ballBatching(&balls);
 
         //Density
-        densityCalculationLoop(gridPosP);
+        densityCalculationLoop(&balls);
 
-        if (mousePressed) {
-            mousePull(gridPosP);
-        }
+        // if (mousePressed) {
+        //     mousePull(gridPosP);
+        // }
 
         //Pressure
         pressureCalculation(&balls);
@@ -468,12 +479,12 @@ int main(){
         gravity(&balls);
 
         //Force
-        forceCalculationLoop(gridPosP);
+        forceCalculationLoop(&balls);
 
         //Collision
         boundsCheck(&balls);
 
-        batchedCollisionLoop(gridPosP);
+        batchedCollisionLoop(&balls);
 
         for (auto& ball : balls) {
             ball.velocity += ball.forces * massMult * timeStep;
