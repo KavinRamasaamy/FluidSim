@@ -33,9 +33,11 @@ constexpr sf::Vector2u window_size = {1600, 800};
 constexpr auto window_size_f = static_cast<sf::Vector2f>(window_size);
 
 constexpr float cellSize = smoothingRadius;
+
 const int cellColumns = static_cast<int>(std::ceil(window_size_f.x / cellSize));
 const int cellRows = static_cast<int>(std::ceil(window_size_f.y / cellSize));
 const int cellNum = cellRows * cellColumns;
+const int neighbors[4] = {1, cellColumns - 1, cellColumns, cellColumns + 1};
 
 float cellHeight = window_size_f.y/static_cast<float>(cellRows);
 float cellWidth = window_size_f.x/static_cast<float>(cellColumns);
@@ -164,11 +166,12 @@ void batchedCollisionLoop(std::vector<Ball>* Balls) {
             }
         }
 
-        std::vector<int> indexes{cellIdx + 1, cellIdx + cellColumns - 1, cellIdx + cellColumns, cellIdx + cellColumns + 1};
+        for (int neighborIndex : neighbors) {
+            neighborIndex = cellIdx + neighborIndex;
 
-        for (int neighborIndex : indexes) {
             if (neighborIndex >= cellNum) continue;
             if (cellPos[neighborIndex*2]==0xFFFFFFFF) continue;
+
             for (int i = 0; i < cellPos[cellIdx*2+1]; i++) {
 
                 int spatialIdx = i + cellPos[cellIdx * 2];
@@ -312,11 +315,13 @@ void densityCalculationLoop(std::vector<Ball>* Balls) {
             }
         }
 
-        std::vector<int> indexes{cellIdx + 1, cellIdx + cellColumns - 1, cellIdx + cellColumns, cellIdx + cellColumns + 1};
 
-        for (int neighborIndex : indexes) {
+        for (int neighborIndex : neighbors) {
+            neighborIndex = cellIdx + neighborIndex;
+
             if (neighborIndex >= cellNum) continue;
             if (cellPos[neighborIndex*2]==0xFFFFFFFF) continue;
+
             for (int i = 0; i < cellPos[cellIdx*2+1]; i++) {
 
                 int spatialIdx = i + cellPos[cellIdx * 2];
@@ -389,11 +394,12 @@ void forceCalculationLoop(std::vector<Ball>* Balls) {
             }
         }
 
-        std::vector<int> indexes{cellIdx + 1, cellIdx + cellColumns - 1, cellIdx + cellColumns, cellIdx + cellColumns + 1};
+        for (int neighborIndex : neighbors) {
+            neighborIndex = cellIdx + neighborIndex;
 
-        for (int neighborIndex : indexes) {
             if (neighborIndex >= cellNum) continue;
             if (cellPos[neighborIndex*2]==0xFFFFFFFF) continue;
+
             for (int i = 0; i < cellPos[cellIdx*2+1]; i++) {
 
                 int spatialIdx = i + cellPos[cellIdx * 2];
