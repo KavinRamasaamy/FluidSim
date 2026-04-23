@@ -3,6 +3,9 @@
 #include <SFML/Graphics.hpp>
 #include <cmath>
 
+//todo make everything arrays
+//todo Make stuff uints
+
 constexpr float gravityVal = 100.0f;
 constexpr float pi = 3.14159f;
 constexpr float radius = 5.0f;
@@ -32,6 +35,7 @@ constexpr auto window_size_f = static_cast<sf::Vector2f>(window_size);
 constexpr float cellSize = smoothingRadius;
 const int cellColumns = static_cast<int>(std::ceil(window_size_f.x / cellSize));
 const int cellRows = static_cast<int>(std::ceil(window_size_f.y / cellSize));
+const int cellNum = cellRows * cellColumns;
 
 float cellHeight = window_size_f.y/static_cast<float>(cellRows);
 float cellWidth = window_size_f.x/static_cast<float>(cellColumns);
@@ -41,6 +45,18 @@ sf::Texture circleTexture(R"(C:\Users\hp\CLionProjects\FluidSim\circle.png)");
 
 sf::Vector2i mousePos;
 bool mousePressed = false;
+
+
+
+struct SpatialPair {
+    // uint32_t ballIdx;
+    // uint32_t cellIdx;
+    int ballIdx;
+    int cellIdx;
+};
+
+std::vector<SpatialPair> spatialPairs(ball_num);
+std::vector<int> cellPos(cellNum * 2, 0xFFFFFFFF);
 
 struct Ball {
     sf::Vector2f pos;
@@ -52,6 +68,8 @@ struct Ball {
     float heatKelvin = 273.15f;
     float pressure = 0.0f;
 };
+
+std::vector<Ball> balls(ball_num);
 
 void gravity(std::vector<Ball>* balls ) {
     for (auto& ball : *balls) {
@@ -84,20 +102,36 @@ void boundsCheck(std::vector<Ball>* balls) {
     }
 }
 
-void ballBatching(std::vector<std::vector<Ball*>>* grid, std::vector<Ball>* balls) {
+void ballBatching(std::vector<Ball>* balls) {
     // Clear grid
-    for (auto& cell : *grid) {
-        cell.clear();
+    spatialPairs.clear();
+    for (auto index : cellPos) {
+        index = 0xFFFFFFFF;
     }
+
     // Assign balls
-    for (auto& ball : *balls) {
-        const int colIdx = static_cast<int>(ball.pos.x / cellWidth);
-        const int rowIdx = static_cast<int>(ball.pos.y / cellHeight);
+    for (int i = 0; i < balls->size(); i++) {
+        int colIdx = static_cast<int>((*balls)[i].pos.x / cellWidth);
+        int rowIdx = static_cast<int>((*balls)[i].pos.y / cellHeight);
 
-        if (colIdx >= 0 && colIdx < cellColumns && rowIdx >= 0 && rowIdx < cellRows) {
+        colIdx = std::clamp(colIdx, 0, cellColumns - 1);
+        rowIdx = std::clamp(rowIdx, 0, cellRows - 1);
 
-            const int index = rowIdx * cellColumns + colIdx;
-            (*grid)[index].push_back(&ball);
+        const int index = rowIdx * cellColumns + colIdx;
+        spatialPairs[i] = { i, index };
+    }
+
+    std::sort(spatialPairs.begin(), spatialPairs.end(), [](const SpatialPair& a, const SpatialPair& b)
+        {return a.cellIdx < b.cellIdx;});
+
+    for (int i = 0; i < ball_num; i++) {
+        int cellIdx = spatialPairs[i].cellIdx;
+        if (cellPos[2*cellIdx] != 0xFFFFFFFF) {
+            cellPos[2*cellIdx+1] = i;
+        }
+        else {
+            cellPos[2*cellIdx] = i;
+            cellPos[2*cellIdx+1] = i;
         }
     }
 }
@@ -110,31 +144,36 @@ void collisionCalc(Ball* ball1, Ball* ball2) {
     }
 }
 
-void batchedCollisionLoop(const std::vector<std::vector<Ball*>>* grid) {
-    for (auto& cell : *grid) {
-        for (auto* ball : cell) {
-            ball->color = sf::Color::White;
-        }
+void batchedCollisionLoop(std::vector<Ball>* Balls, std::vector<int>* gridPos) {
+    //the grid pos thing is 2x for the start and 2x + 1 for count
+    for (auto* ball : Balls) {
+        ball->color = sf::Color::White;
     }
-    for (int cellIdx = 0; cellIdx < grid->size(); cellIdx++) {
-        auto& cell = (*grid)[cellIdx];
-        if (cell.empty()) continue;
-        for (int i = 0; i < cell.size(); i++) {
-            Ball* ball1 = cell[i];
-            for (int j = i+1; j < cell.size(); j++) {
-                Ball* ball2 = cell[j];
+    for (int cellIdx = 0; cellIdx < cellNum; cellIdx++) {
+        if ((*gridPos)[cellIdx*2]==-1) continue; //if no start Pos empty
+        for (int i = 0; i < (*gridPos)[cellIdx*2+1]; i++) {
+
+            Ball* ball1 = &(*Balls)[i+(*gridPos)[cellIdx*2]];
+
+            for (int j = i+1; j < (*gridPos)[cellIdx*2+1]; j++) {
+                Ball* ball2 = &(*Balls)[j + (*gridPos)[cellIdx*2]];
                 collisionCalc(ball1, ball2);
             }
         }
+
         std::vector<int> indexes{cellIdx + 1, cellIdx + cellColumns - 1, cellIdx + cellColumns, cellIdx + cellColumns + 1};
-        for (int index : indexes) {
-            if (index < grid->size()) {
-                auto& neighbor = (*grid)[index];
-                if (!neighbor.empty()) {
-                    for (const auto ball1 : cell) {
-                        for (const auto ball2 : neighbor) {
-                            collisionCalc(ball1, ball2);
-                        }
+
+        for (int neighborIndex : indexes) {
+            if (neighborIndex < cellNum) {
+                if ((*gridPos)[neighborIndex*2]==-1) continue;
+
+                for (int i = 0; i < (*gridPos)[cellIdx*2+1]; i++) {
+
+                    Ball* ball1 = &(*Balls)[i + (*gridPos)[cellIdx*2]];
+
+                    for (int j = 0; j < (*gridPos)[neighborIndex*2+1]; j++) {
+                        Ball* ball2 = &(*Balls)[j + (*gridPos)[cellIdx*2]];
+                        collisionCalc(ball1, ball2);
                     }
                 }
             }
@@ -247,7 +286,7 @@ void densityCalc(Ball* ball1, Ball* ball2) {
     ball2->density += poly6Kernel(dist);
 }
 
-void densityCalculationLoop(const std::vector<std::vector<Ball*>>* grid) {
+void densityCalculationLoop() {
     for (int cellIdx = 0; cellIdx < grid->size(); cellIdx++) {
         auto& cell = (*grid)[cellIdx];
         if (cell.empty()) continue;
@@ -384,10 +423,11 @@ void mousePull(std::vector<std::vector<Ball*>>* grid) {
 }
 int main(){
     auto window = sf::RenderWindow(sf::VideoMode({window_size.x, window_size.y}), "CMake SFML Project");
-    std::vector<Ball> balls;
+
     std::mt19937 rng(std::random_device{}());
     std::uniform_real_distribution<float> xpos(100.f, window_size_f.x - 100.f);
     std::uniform_real_distribution<float> ypos(100.f, window_size_f.y / 2.f);
+
 
     sf::Font font;
     if (!font.openFromFile(R"(C:\Coding\cmake-sfml-project-master\data\arial.ttf)")) {
@@ -404,9 +444,6 @@ int main(){
     for (int i = 0; i < ball_num; ++i) {
         balls.push_back(Ball{{xpos(rng), ypos(rng)},});
     }
-    //Grid
-    std::vector<std::vector<Ball*>> grid(std::vector<std::vector<Ball*>>(cellColumns*cellRows)) ;
-    std::vector<std::vector<Ball*>>* gridP= &grid;
 
     while (window.isOpen()){
 
@@ -415,13 +452,13 @@ int main(){
         reset(&balls);
 
         //group them
-        ballBatching(gridP, &balls);
+        ballBatching(gridPosP, &balls);
 
         //Density
-        densityCalculationLoop(gridP);
+        densityCalculationLoop(gridPosP);
 
         if (mousePressed) {
-            mousePull(gridP);
+            mousePull(gridPosP);
         }
 
         //Pressure
@@ -431,12 +468,12 @@ int main(){
         gravity(&balls);
 
         //Force
-        forceCalculationLoop(gridP);
+        forceCalculationLoop(gridPosP);
 
         //Collision
         boundsCheck(&balls);
 
-        batchedCollisionLoop(gridP);
+        batchedCollisionLoop(gridPosP);
 
         for (auto& ball : balls) {
             ball.velocity += ball.forces * massMult * timeStep;
