@@ -9,7 +9,7 @@
 constexpr float gravityVal = 100.0f;
 constexpr float pi = 3.14159f;
 constexpr float radius = 5.0f;
-constexpr int ball_num = 1000;
+constexpr int ball_num = 10000;
 constexpr float mass = 1.0f;
 constexpr float massMult = 1.0f/mass;
 constexpr float viscosityCoeff = 0.3f;
