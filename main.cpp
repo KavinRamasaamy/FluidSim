@@ -8,7 +8,7 @@
 constexpr float gravityVal = 100.0f;
 constexpr float pi = 3.14159f;
 constexpr float radius = 5.0f;
-constexpr int ball_num = 10000;
+constexpr int ball_num = 1000;
 constexpr float mass = 1.0f;
 constexpr float massMult = 1.0f/mass;
 constexpr float viscosityCoeff = 0.3f;
@@ -66,6 +66,7 @@ struct Ball {
     float pressure = 0.0f;
 };
 
+std::vector<Ball> tempBalls(ball_num);
 
 void gravity(std::vector<Ball>* Balls ) {
     std::for_each(std::execution::par, Balls->begin(), Balls->end(), [](Ball& ball) {
@@ -98,25 +99,28 @@ void boundsCheck(std::vector<Ball>* Balls) {
     });
 }
 
-void ballBatching(std::vector<Ball>* balls) {
+void ballBatching(std::vector<Ball>* Balls) {
     // Clear grid
     std::fill(cellPos.begin(), cellPos.end(), 0xFFFFFFFF);
 
 
     // Assign balls
-    for (int i = 0; i < balls->size(); i++) {
-        int colIdx = static_cast<int>((*balls)[i].pos.x / cellWidth);
-        int rowIdx = static_cast<int>((*balls)[i].pos.y / cellHeight);
+    std::for_each(std::execution::par, Balls->begin(), Balls->end(), [&](Ball& ballA) {
+        int i = &ballA - Balls->data();
+
+        int colIdx = static_cast<int>((*Balls)[i].pos.x / cellWidth);
+        int rowIdx = static_cast<int>((*Balls)[i].pos.y / cellHeight);
 
         colIdx = std::clamp(colIdx, 0, cellColumns - 1);
         rowIdx = std::clamp(rowIdx, 0, cellRows - 1);
 
         const uint32_t index = rowIdx * cellColumns + colIdx;
         spatialPairs[i] = { static_cast<uint32_t>(i), index };
-    }
+    });
 
-    std::sort(spatialPairs.begin(), spatialPairs.end(), [](const SpatialPair& a, const SpatialPair& b)
-        {return a.cellIdx < b.cellIdx;});
+    std::sort(std::execution::par, spatialPairs.begin(), spatialPairs.end(), [](const SpatialPair& a, const SpatialPair& b) {
+        return a.cellIdx < b.cellIdx;
+    });
 
     for (int i = 0; i < ball_num; i++) {
         uint32_t cellIdx = spatialPairs[i].cellIdx;
@@ -129,17 +133,15 @@ void ballBatching(std::vector<Ball>* balls) {
         }
     }
 
-    std::vector<Ball> sortedBalls;
-    sortedBalls.reserve(ball_num);
 
     ballToGrid.clear();
 
     for (int i = 0; i < ball_num; i++) {
-        sortedBalls.push_back((*balls)[spatialPairs[i].ballIdx]);
-        ballToGrid.push_back(spatialPairs[i].cellIdx);
+        tempBalls[i] = (*Balls)[spatialPairs[i].ballIdx];
+        ballToGrid[i] = spatialPairs[i].cellIdx;
     }
 
-    *balls = std::move(sortedBalls); //Now balls are sorted
+    Balls->swap(tempBalls);
     //cellPos 2i = start ball, 2i + 1 = end ball
 }
 
@@ -225,9 +227,9 @@ void processEvents(sf::Window& window) {
 
 void addBall(const sf::Vector2f pos, const sf::Color color, int index) {
     index *= 6;
-    float left   = pos.x - radius;
-    float right  = pos.x + radius;
-    float top    = pos.y - radius;
+    float left = pos.x - radius;
+    float right = pos.x + radius;
+    float top = pos.y - radius;
     float bottom = pos.y + radius;
 
     const sf::Vector2u texSize = circleTexture.getSize();
@@ -349,10 +351,10 @@ void densityCalculationLoop(std::vector<Ball>* Balls) {
     });
 }
 
-void pressureCalculation(std::vector<Ball>* balls) {
-    for (auto& ball : *balls){
+void pressureCalculation(std::vector<Ball>* Balls) {
+    std::for_each(std::execution::par, Balls->begin(), Balls->end(), [&](Ball& ball) {
         ball.pressure = stiffness * (ball.density - restDensity);
-    }
+    });
 }
 
 void forceCalc(Ball* ball1, Ball* ball2) {
@@ -427,12 +429,12 @@ void forceCalculationLoop(std::vector<Ball>* Balls) {
     });
 }
 
-void reset(std::vector<Ball>* balls) {
+void reset(std::vector<Ball>* Balls) {
     const float selfDensity = mass * poly6Kernel(0.0f);
-    for (auto& ball : *balls) {
+    std::for_each(std::execution::par, Balls->begin(), Balls->end(), [&](Ball& ball) {
         ball.density = selfDensity; // Start with self-density!
         ball.forces = {0.0f, 0.0f};
-    }
+    });
 }
 
 //todo use cell pos
@@ -501,6 +503,7 @@ int main(){
     std::vector<Ball> balls;
     balls.reserve(ball_num);
 
+
     for (int i = 0; i < ball_num; ++i) {
         balls.push_back(Ball{{xpos(rng), ypos(rng)},});
     }
@@ -535,15 +538,15 @@ int main(){
 
         batchedCollisionLoop(&balls);
 
-        for (auto& ball : balls) {
+        std::for_each(std::execution::par, balls.begin(), balls.end(), [&](Ball& ball) {
             ball.velocity += ball.forces * massMult * timeStep;
             ball.velocity *= 0.9999f;
             ball.pos += ball.velocity * timeStep;
-        }
+        });
 
         window.clear();
 
-        for (int i = 0; i < balls.size(); ++i) {
+        for (int i = 0; i < ball_num; i++) {
             addBall(balls[i].pos, balls[i].color, i);
         }
 
