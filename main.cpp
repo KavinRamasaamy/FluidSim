@@ -7,8 +7,8 @@
 
 constexpr float gravityVal = 100.0f;
 constexpr float pi = 3.14159f;
-constexpr float radius = 1.0f;
-constexpr int ball_num = 100000;
+constexpr float radius = 3.0f;
+constexpr int ball_num = 10000;
 constexpr float mass = 1.0f;
 constexpr float massMult = 1.0f/mass;
 constexpr float viscosityCoeff = 0.3f;
@@ -41,6 +41,9 @@ const int neighbors[4] = {1, cellColumns - 1, cellColumns, cellColumns + 1};
 float cellHeight = window_size_f.y/static_cast<float>(cellRows);
 float cellWidth = window_size_f.x/static_cast<float>(cellColumns);
 
+constexpr sf::Vector2f a = {0.01f, 0.01f};
+constexpr sf::Vector2f b = {-0.01f, -0.01f};
+
 sf::VertexArray va(sf::PrimitiveType::Triangles, ball_num * 6);
 sf::Texture circleTexture(R"(C:\Users\hp\CLionProjects\FluidSim\circle.png)");
 
@@ -56,7 +59,7 @@ std::vector<SpatialPair> spatialPairs(ball_num);
 std::vector<int> ballToGrid(ball_num);
 std::vector<uint32_t> cellPos(cellNum * 2, 0xFFFFFFFF);
 
-struct ParticleData {
+struct alignas(32) ParticleData {
     std::vector<sf::Vector2f> pos;
     std::vector<sf::Vector2f> velocity;
     std::vector<sf::Vector2f> forces;
@@ -306,20 +309,10 @@ void pressureCalculation(ParticleData& pd, std::vector<int>& indices) {
 
 void forceCalc(ParticleData& pd, int& index, int& index2) {
     sf::Vector2f delta = {pd.pos[index].x - pd.pos[index2].x, pd.pos[index].y - pd.pos[index2].y};
-    float distSq = delta.x * delta.x + delta.y * delta.y;
+    float distSq = delta.x * delta.x + delta.y * delta.y + 0.0001;
 
-    if (distSq > smoothingRadiusSquared) return;
-
-
-    if (distSq == 0.0f) {
-        if (index > index2) {
-            delta = {0.01f, 0.01f};
-        } else {
-            delta = {-0.01f, -0.01f};
-        }
-        distSq = delta.x * delta.x + delta.y * delta.y;
-    }
-
+    delta = (distSq == 0.0001)? ((index > index2) ? a : b) : delta;
+    distSq = delta.x * delta.x + delta.y * delta.y;
     const float dist = std::sqrt(distSq);
 
     float sharedPressure = (pd.pressure[index] + pd.pressure[index2]) / 2.0f;
@@ -348,8 +341,7 @@ void forceCalculationLoop(ParticleData& pd, std::vector<int>& indices) {
         int neighborOffsets[9] = {
             0, -1, 1, -cellColumns, cellColumns,
             -cellColumns - 1, -cellColumns + 1,
-            cellColumns - 1, cellColumns + 1
-        };
+            cellColumns - 1, cellColumns + 1};
 
         int currentX = myCellIdx % cellColumns;
 
