@@ -7,13 +7,14 @@
 
 constexpr float gravityVal = 100.0f;
 constexpr float pi = 3.14159f;
-constexpr float radius = 5.0f;
+constexpr float radius = 2.0f;
 constexpr float mass = 1.0f;
 constexpr float massMult = 1.0f/mass;
 constexpr float viscosityCoeff = 0.02f;
 constexpr float smoothingRadius = radius * 10;
 constexpr float smoothingRadiusSquared = smoothingRadius * smoothingRadius;
 constexpr float intersectionLimitSquared = radius * radius * 4;
+constexpr float gradientRate = 200;
 
 const float spikyVal = static_cast<float>(-30 / (std::pow(smoothingRadius, 5) * pi));
 const float nearSpikyVal = static_cast<float>(-45.0f / (std::pow(smoothingRadius, 6) * pi));
@@ -26,7 +27,7 @@ constexpr float restDensity = 0.002f;
 constexpr float xsphStrength = 0.005f;
 
 float deltaTime = 1.0f / 144.0f;
-float timeStep = 0.005f;
+float timeStep = 0.0005f;
 float frameTimer = 0.0f;
 int frameCounter = 0;
 
@@ -43,9 +44,9 @@ const int neighbors[4] = {1, cellColumns - 1, cellColumns, cellColumns + 1};
 float cellHeight = window_size_f.y/static_cast<float>(cellRows);
 float cellWidth = window_size_f.x/static_cast<float>(cellColumns);
 
-constexpr int fluidParticlesNum = 1000;
-constexpr int wallXNum = (window_size_f.x - 2 * radius) / radius;
-constexpr int wallYNum = (window_size_f.y - 2 * radius) / radius;
+constexpr int fluidParticlesNum = 10000;
+constexpr int wallXNum = (window_size_f.x - 2 * radius) / radius*2;
+constexpr int wallYNum = (window_size_f.y - 2 * radius) / radius*2;
 constexpr int wallParticlesNum = wallXNum * 2 + wallYNum * 2;
 constexpr int particlesNum = fluidParticlesNum + wallParticlesNum;
 
@@ -106,6 +107,34 @@ struct ParticleData {
         isGhost.resize(n);
     }
 };
+
+sf::Color heatMap(float t)
+{
+    t = std::clamp(t, 0.0f, 1.0f);
+
+    if (t < 0.25f)
+        return sf::Color(0, static_cast<int>(255 * (t * 4)), 255);
+
+    if (t < 0.5f)
+        return sf::Color(
+            0,
+            255,
+            static_cast<int>(255 * (1.0f - (t - 0.25f) * 4))
+        );
+
+    if (t < 0.75f)
+        return sf::Color(
+            static_cast<int>((t - 0.5f) * 4 * 255),
+            255,
+            0
+        );
+
+    return sf::Color(
+        255,
+        static_cast<int>(255 * (1.0f - (t - 0.75f) * 4)),
+        0
+    );
+}
 
 static ParticleData temp;
 
@@ -505,6 +534,9 @@ void integrateAndReset(ParticleData& pd, std::vector<int>& indices) {
 
         pd.xsphX[i] = 0.0f;
         pd.xsphY[i] = 0.0f;
+        if (!pd.isGhost[i]) {
+            pd.color[i] = heatMap(sqrt(pd.velX[i]*pd.velX[i] + pd.velY[i]*pd.velY[i])/gradientRate);
+        }
     });
 }
 
@@ -512,8 +544,8 @@ int main(){
     auto window = sf::RenderWindow(sf::VideoMode({window_size.x, window_size.y}), "CMake SFML Project");
 
     std::mt19937 rng(std::random_device{}());
-    std::uniform_real_distribution<float> xpos(100, window_size_f.x - 100.f);
-    std::uniform_real_distribution<float> ypos(100, window_size_f.y - 100.f);
+    std::uniform_real_distribution<float> xpos(500, window_size_f.x - 100.f);
+    std::uniform_real_distribution<float> ypos(10, window_size_f.y - 600.f);
 
 
     sf::Font font;
